@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>학생 출석 관리 시스템</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .status-pill { transition: all 0.2s; }
+        .loader {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #3498db;
+            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <!-- Header -->
+        <header class="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-slate-800">출석 체크 시스템</h1>
+                <p class="text-slate-500 mt-1">실시간 학생 출결 현황을 관리하세요.</p>
+            </div>
+            <div id="auth-status" class="bg-white px-4 py-2 rounded-lg border border-slate-200 shadow-sm text-sm text-slate-600 flex items-center gap-2">
+                <div class="loader" id="auth-loader"></div>
+                <span id="user-id-display">연결 중...</span>
+            </div>
+        </header>
+
+        <!-- Input Form -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8">
+            <h2 class="text-lg font-semibold text-slate-700 mb-4">신규 출석 기록</h2>
+            <form id="attendance-form" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">학생 이름</label>
+                        <input type="text" id="student-name" required placeholder="학생 이름을 입력하세요"
+                            class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-600 mb-1">출결 상태 선택</label>
+                        <div class="flex gap-2">
+                            <label class="flex-1 cursor-pointer">
+                                <input type="radio" name="status" value="출석" checked class="hidden peer">
+                                <div class="text-center py-2 border border-slate-200 rounded-lg peer-checked:bg-green-50 peer-checked:border-green-500 peer-checked:text-green-700 hover:bg-slate-50 transition-all status-pill">출석</div>
+                            </label>
+                            <label class="flex-1 cursor-pointer">
+                                <input type="radio" name="status" value="지각" class="hidden peer">
+                                <div class="text-center py-2 border border-slate-200 rounded-lg peer-checked:bg-yellow-50 peer-checked:border-yellow-500 peer-checked:text-yellow-700 hover:bg-slate-50 transition-all status-pill">지각</div>
+                            </label>
+                            <label class="flex-1 cursor-pointer">
+                                <input type="radio" name="status" value="결석" class="hidden peer">
+                                <div class="text-center py-2 border border-slate-200 rounded-lg peer-checked:bg-red-50 peer-checked:border-red-500 peer-checked:text-red-700 hover:bg-slate-50 transition-all status-pill">결석</div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" id="submit-btn" class="w-full bg-blue-600 text-white font-semibold py-2.5 rounded-lg hover:bg-blue-700 transition-colors shadow-sm flex justify-center items-center gap-2">
+                    <i class="fas fa-plus"></i> 기록하기
+                </button>
+            </form>
+        </div>
+
+        <!-- Summary Stats -->
+        <div class="grid grid-cols-3 gap-4 mb-8">
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+                <p class="text-xs font-medium text-slate-500 uppercase">출석</p>
+                <p id="count-present" class="text-2xl font-bold text-green-600">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+                <p class="text-xs font-medium text-slate-500 uppercase">지각</p>
+                <p id="count-late" class="text-2xl font-bold text-yellow-600">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm text-center">
+                <p class="text-xs font-medium text-slate-500 uppercase">결석</p>
+                <p id="count-absent" class="text-2xl font-bold text-red-600">0</p>
+            </div>
+        </div>
+
+        <!-- List Section -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                <h2 class="text-lg font-semibold text-slate-700">최근 출석 명단</h2>
+                <span id="record-count" class="text-sm bg-slate-100 px-2 py-1 rounded text-slate-600">0건</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead class="bg-slate-50 text-slate-500 text-sm uppercase">
+                        <tr>
+                            <th class="px-6 py-3 font-semibold">학생 이름</th>
+                            <th class="px-6 py-3 font-semibold">상태</th>
+                            <th class="px-6 py-3 font-semibold">시간</th>
+                            <th class="px-6 py-3 font-semibold text-right">관리</th>
+                        </tr>
+                    </thead>
+                    <tbody id="attendance-list" class="divide-y divide-slate-100">
+                        <!-- List items will be injected here -->
+                    </tbody>
+                </table>
+            </div>
+            <div id="empty-state" class="p-12 text-center hidden">
+                <i class="fas fa-clipboard-user text-slate-200 text-5xl mb-3"></i>
+                <p class="text-slate-400">등록된 출석 기록이 없습니다.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, doc, addDoc, onSnapshot, deleteDoc, serverTimestamp, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // API Key and Configuration
+        const apiKey = ""; // The execution environment provides the key at runtime
+        const firebaseConfig = JSON.parse(__firebase_config);
+        
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'attendance-system-v1';
+
+        // UI Elements
+        const form = document.getElementById('attendance-form');
+        const listContainer = document.getElementById('attendance-list');
+        const studentNameInput = document.getElementById('student-name');
+        const emptyState = document.getElementById('empty-state');
+        const recordCount = document.getElementById('record-count');
+        const userDisplay = document.getElementById('user-id-display');
+        const authLoader = document.getElementById('auth-loader');
+        
+        const countPresent = document.getElementById('count-present');
+        const countLate = document.getElementById('count-late');
+        const countAbsent = document.getElementById('count-absent');
+
+        let currentUser = null;
+
+        // --- Authentication ---
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (error) {
+                console.error("Auth error:", error);
+                userDisplay.textContent = "인증 실패";
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            if (user) {
+                userDisplay.textContent = `ID: ${user.uid}`;
+                authLoader.classList.add('hidden');
+                setupRealtimeListener(user);
+            }
+        });
+
+        initAuth();
+
+        // --- Firestore Operations ---
+        function setupRealtimeListener(user) {
+            if (!user) return;
+
+            // Using public data path
+            const attendanceCollection = collection(db, 'artifacts', appId, 'public', 'data', 'attendance');
+            
+            // Simple query
+            onSnapshot(attendanceCollection, (snapshot) => {
+                const records = [];
+                snapshot.forEach(doc => {
+                    records.push({ id: doc.id, ...doc.data() });
+                });
+
+                // Sort in memory to avoid index requirements
+                records.sort((a, b) => {
+                    const timeA = a.timestamp?.seconds || 0;
+                    const timeB = b.timestamp?.seconds || 0;
+                    return timeB - timeA;
+                });
+
+                renderList(records);
+            }, (error) => {
+                console.error("Snapshot error:", error);
+            });
+        }
+
+        // --- Rendering ---
+        function renderList(records) {
+            listContainer.innerHTML = '';
+            
+            if (records.length === 0) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            let stats = { present: 0, late: 0, absent: 0 };
+            recordCount.textContent = `${records.length}건`;
+
+            records.forEach(record => {
+                if (record.status === '출석') stats.present++;
+                if (record.status === '지각') stats.late++;
+                if (record.status === '결석') stats.absent++;
+
+                const row = document.createElement('tr');
+                row.className = 'hover:bg-slate-50 transition-colors group';
+
+                const statusColor = {
+                    '출석': 'text-green-700 bg-green-50 border-green-100',
+                    '지각': 'text-yellow-700 bg-yellow-50 border-yellow-100',
+                    '결석': 'text-red-700 bg-red-50 border-red-100'
+                }[record.status];
+
+                const date = record.timestamp ? new Date(record.timestamp.seconds * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '저장 중...';
+
+                row.innerHTML = `
+                    <td class="px-6 py-4 font-medium text-slate-800">${record.studentName}</td>
+                    <td class="px-6 py-4">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold border ${statusColor}">
+                            ${record.status}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 text-sm text-slate-500">${date}</td>
+                    <td class="px-6 py-4 text-right">
+                        <button onclick="deleteRecord('${record.id}')" class="text-slate-300 hover:text-red-500 transition-colors p-2">
+                            <i class="fas fa-trash-alt"></i>
+                        </button>
+                    </td>
+                `;
+                listContainer.appendChild(row);
+            });
+
+            countPresent.textContent = stats.present;
+            countLate.textContent = stats.late;
+            countAbsent.textContent = stats.absent;
+        }
+
+        // --- Form Submission ---
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!currentUser) return;
+
+            const studentName = studentNameInput.value.trim();
+            const status = form.querySelector('input[name="status"]:checked').value;
+
+            if (!studentName) return;
+
+            const submitBtn = document.getElementById('submit-btn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<div class="loader"></div>';
+
+            try {
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'attendance'), {
+                    studentName,
+                    status,
+                    timestamp: serverTimestamp(),
+                    createdBy: currentUser.uid
+                });
+                studentNameInput.value = '';
+                studentNameInput.focus();
+            } catch (error) {
+                console.error("Add error:", error);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-plus"></i> 기록하기';
+            }
+        });
+
+        // --- Delete Operation ---
+        window.deleteRecord = async (id) => {
+            if (!currentUser) return;
+            try {
+                await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'attendance', id));
+            } catch (error) {
+                console.error("Delete error:", error);
+            }
+        };
+
+    </script>
+</body>
+</html>
